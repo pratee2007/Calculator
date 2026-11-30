@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calculator</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main class="calculator" aria-label="Calculator">
+        <div class="display" aria-live="polite">
+            <input
+                class="expression"
+                id="expression"
+                type="text"
+                inputmode="decimal"
+                aria-label="Calculator expression"
+                autocomplete="off"
+                placeholder="Enter calculation"
+            >
+            <div class="result" id="result">0</div>
+        </div>
+        <div class="keypad">
+            <button class="key key-function" type="button" data-action="clear">AC</button>
+            <button class="key key-function" type="button" data-action="clear">C</button>
+            <button class="key key-function" type="button" data-action="percent">%</button>
+            <button class="key key-op" type="button" data-value="÷">÷</button>
+
+            <button class="key" type="button" data-value="7">7</button>
+            <button class="key" type="button" data-value="8">8</button>
+            <button class="key" type="button" data-value="9">9</button>
+            <button class="key key-op" type="button" data-value="×">×</button>
+
+            <button class="key" type="button" data-value="4">4</button>
+            <button class="key" type="button" data-value="5">5</button>
+            <button class="key" type="button" data-value="6">6</button>
+            <button class="key key-op" type="button" data-value="-">−</button>
+
+            <button class="key" type="button" data-value="1">1</button>
+            <button class="key" type="button" data-value="2">2</button>
+            <button class="key" type="button" data-value="3">3</button>
+            <button class="key key-op" type="button" data-value="+">+</button>
+
+            <button class="key" type="button" data-value=".">.</button>
+            <button class="key" type="button" data-value="0">0</button>
+            <button class="key key-op" type="button" data-value="-">−</button>
+            <button class="key key-equals" type="button" data-action="equals">=</button>
+        </div>
+    </main>
+
+    <script>
+        const expressionEl = document.querySelector("#expression");
+        const resultEl = document.querySelector("#result");
+        let expression = "";
+        let justCalculated = false;
+
+        const operators = ["+", "-", "×", "÷"];
+
+        function formatNumber(value) {
+            if (!Number.isFinite(value)) return "Error";
+            return Number.parseFloat(value.toFixed(10)).toLocaleString("en-US", {
+                maximumFractionDigits: 10,
+                useGrouping: false
+            });
+        }
+
+        function updateDisplay() {
+            expressionEl.value = expression.replaceAll("*", "×").replaceAll("/", "÷");
+            if (!expression) {
+                resultEl.textContent = "0";
+                return;
+            }
+
+            try {
+                const preview = calculate(expression);
+                resultEl.textContent = preview === null ? "0" : formatNumber(preview);
+            } catch {
+                resultEl.textContent = "Error";
+            }
+        }
+
+        function calculate(source) {
+            if (!source || operators.includes(source.at(-1))) return null;
+            if (!/^[\d+\-×÷.]+$/.test(source)) return null;
+
+            const normalized = source.replaceAll("×", "*").replaceAll("÷", "/");
+            if (!/^[\d+\-*/.]+$/.test(normalized)) return null;
+
+            return Function(`"use strict"; return (${normalized})`)();
+        }
+
+        function appendValue(value) {
+            if (justCalculated) {
+                expression = operators.includes(value) ? expression : "";
+                justCalculated = false;
+            }
+
+            if (value === ".") {
+                const lastNumber = expression.split(/[+\-×÷]/).at(-1);
+                if (lastNumber.includes(".")) return;
+                if (!expression || operators.includes(expression.at(-1))) expression += "0";
+            }
+
+            if (operators.includes(value)) {
+                if (!expression && value !== "-") return;
+                if (operators.includes(expression.at(-1))) {
+                    expression = expression.slice(0, -1) + value;
+                } else {
+                    expression += value;
+                }
+            } else {
+                expression += value;
+            }
+            updateDisplay();
+        }
+
+        function clearAll() {
+            expression = "";
+            justCalculated = false;
+            updateDisplay();
+        }
+
+        function toggleSign() {
+            if (!expression) return;
+            const match = expression.match(/(.*?)([+\-×÷]?)(\d*\.?\d+)$/);
+            if (!match) return;
+            const prefix = match[1];
+            const operator = match[2];
+            const number = match[3];
+            if (prefix.endsWith("-") && operator === "") {
+                expression = prefix.slice(0, -1) + number;
+            } else if (operator === "-") {
+                expression = prefix + "+" + number;
+            } else {
+                expression = prefix + operator + "-" + number;
+            }
+            updateDisplay();
+        }
+
+        function applyPercent() {
+            if (!expression) return;
+            const match = expression.match(/(.*?)(\d*\.?\d+)$/);
+            if (!match) return;
+            expression = match[1] + String(Number(match[2]) / 100);
+            updateDisplay();
+        }
+
+        function equals() {
+            const result = calculate(expression);
+            if (result === null) return;
+            const formatted = formatNumber(result);
+            expressionEl.value = formatted;
+            expression = formatted;
+            resultEl.textContent = formatted;
+            justCalculated = true;
+        }
+
+        expressionEl.addEventListener("input", () => {
+            expression = expressionEl.value
+                .replaceAll("×", "*")
+                .replaceAll("÷", "/");
+            justCalculated = false;
+            updateDisplay();
+        });
+
+        expressionEl.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                equals();
+            }
+        });
+
+        document.querySelectorAll("button").forEach((button) => {
+            button.addEventListener("click", () => {
+                if (button.dataset.value) appendValue(button.dataset.value);
+                if (button.dataset.action === "clear") clearAll();
+                if (button.dataset.action === "sign") toggleSign();
+                if (button.dataset.action === "percent") applyPercent();
+                if (button.dataset.action === "equals") equals();
+            });
+        });
+
+        document.addEventListener("keydown", (event) => {
+            if (event.target === expressionEl) return;
+            if (/^[0-9.]$/.test(event.key)) appendValue(event.key);
+            if (["+", "-", "*", "/"].includes(event.key)) {
+                appendValue(event.key === "*" ? "×" : event.key === "/" ? "÷" : event.key);
+            }
+            if (event.key === "Enter" || event.key === "=") equals();
+            if (event.key === "Escape" || event.key === "Backspace") {
+                if (event.key === "Escape") clearAll();
+                else {
+                    expression = expression.slice(0, -1);
+                    updateDisplay();
+                }
+            }
+        });
+    </script>
+</body>
+</html>
